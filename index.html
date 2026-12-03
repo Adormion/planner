@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mijn planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planner">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: zakelijk en rustig, zoals Apple Agenda of Linear: niets dat afleidt van je planning
+   IDEA: een werkinstrument: maandraster en takenlijst als strakke, ingetogen panelen
+   PICTURE: de werkende kalender en takenlijst zelf
+   COLOUR and TYPE: neutraal grijs (zinc), bijna-zwarte knoppen, één blauw accent alleen voor 'vandaag' en focus; Inter
+   LAYOUT: smalle kopbalk met gesegmenteerde tabs; agenda = raster + dagpaneel; to-do = zijbalk + lijst */
+:root{color-scheme:light dark;
+  --page:light-dark(#f7f7f8,#09090b);--card:light-dark(#ffffff,#121214);--soft:light-dark(#f4f4f5,#1a1a1d);
+  --ink:light-dark(#18181b,#f4f4f5);--mute:light-dark(#71717a,#a1a1aa);--line:light-dark(#e4e4e7,#27272a);
+  --pri:light-dark(#18181b,#f4f4f5);--prink:light-dark(#ffffff,#09090b);
+  --raised:light-dark(#ffffff,#2a2a2e);--acc:light-dark(#2563eb,#60a5fa);--acctint:light-dark(#eff4ff,#172036);--warn:light-dark(#c2410c,#fb923c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
+.top{background:var(--card);border-bottom:1px solid var(--line);padding:10px max(4vw,16px);display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.top h1{font-size:16px;font-weight:600;margin-right:auto}
+.tabs{display:flex;gap:2px;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:3px}
+.tab{border:0;border-radius:6px;padding:6px 20px;min-height:36px;background:none;color:var(--mute);font-weight:500;font-size:14px}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{background:var(--raised);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px var(--line)}
+.status{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.status i{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block}
+.status.warn i{background:var(--warn)}
+.install{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;min-height:36px;font-size:13px;font-weight:500}
+main{padding:24px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
+[hidden]{display:none!important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+/* agenda */
+.ag{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.bar{display:flex;align-items:center;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.bar h2{font-size:22px;font-weight:600;margin-right:auto}
+.bar h2::first-letter,.day h3::first-letter{text-transform:uppercase}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:36px;min-width:36px;padding:0 12px;font-weight:500;font-size:14px}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--prink);min-height:42px}
+.btn.pri:hover{opacity:.88;background:var(--pri)}
+.wd,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.wd span{font-size:12px;color:var(--mute);padding:0 8px 6px;font-weight:500}
+.grid{border-top:1px solid var(--line);border-left:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cell{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--card);min-height:96px;padding:6px;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.cell:hover{background:var(--soft)}
+.cell.out .dn{color:var(--mute);opacity:.6}
+.cell.sel{background:var(--acctint)}
+.dn{font-size:13px;font-weight:500;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;margin-bottom:2px}
+.cell.today .dn{background:var(--acc);color:#fff;font-weight:600}
+.chip{font-size:12px;background:var(--soft);color:var(--ink);border-radius:4px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.sel .chip{background:var(--card)}
+.chip b{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
+.more{font-size:12px;color:var(--mute);padding-left:6px}
+.day{position:sticky;top:76px}
+.day h3{font-size:17px;font-weight:600}
+.day .sub{color:var(--mute);font-size:13px;margin:2px 0 12px}
+.ev{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.ev .t{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;white-space:nowrap;width:86px;flex:none}
+.ev .n{flex:1;overflow-wrap:anywhere;background:none;border:0;text-align:left;padding:4px 0;font-weight:500}
+.ev .n:hover{text-decoration:underline;text-underline-offset:3px}
+.x{border:0;background:none;color:var(--mute);width:32px;height:32px;border-radius:6px;flex:none;font-size:18px;line-height:1}
+.x:hover{background:var(--soft);color:var(--ink)}
+.empty{color:var(--mute);font-size:13px;padding:10px 0;border-top:1px solid var(--line);margin:0}
+form.f{display:grid;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.f h4{margin:0;font-size:14px;font-weight:600}
+.f label{font-size:12px;color:var(--mute);display:grid;gap:4px;font-weight:500}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=time]{font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;background:var(--card);width:100%}
+input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,input[type=date]:focus,input[type=time]:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
+.err{color:var(--warn);font-size:13px;min-height:1em;margin:0}
+.acts{display:flex;gap:8px}.acts .btn{flex:1}
+#mode{margin-right:6px}
+.tg{--h:48px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tg-row{display:grid;grid-template-columns:52px repeat(var(--n),minmax(0,1fr))}
+.tg-head{border-bottom:1px solid var(--line)}
+.tg-head,.tg-all{padding-right:var(--sb,0px)}
+.tg-head button{border:0;border-left:1px solid var(--line);background:var(--card);padding:6px 4px;min-height:48px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mute)}
+.tg-head button:hover{background:var(--soft)}
+.tg-head .dn{color:var(--ink)}
+.tg-head .today .dn{background:var(--acc);color:#fff;font-weight:600}
+.tg-head .sel{background:var(--acctint)}
+.tg-all{border-bottom:1px solid var(--line);min-height:30px}
+.tg-all>div{border-left:1px solid var(--line);padding:3px;display:grid;gap:2px;align-content:start}
+.gut{font-size:11px;color:var(--mute);padding:4px 6px;text-align:right;border-left:0!important}
+.tg-body{height:min(62vh,600px);overflow-y:auto;position:relative}
+.tg-inner{display:grid;grid-template-columns:52px repeat(var(--n),minmax(0,1fr));height:calc(var(--h)*24)}
+.hrs{position:relative}
+.hrs span{position:absolute;right:6px;font-size:11px;color:var(--mute);transform:translateY(-50%);font-variant-numeric:tabular-nums}
+.col{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--h));cursor:copy}
+.col.today{background-color:color-mix(in srgb,var(--acctint) 50%,transparent)}
+.tev{position:absolute;border:0;text-align:left;background:var(--acctint);border-left:3px solid var(--acc);border-radius:5px;padding:2px 6px;font-size:12px;line-height:1.3;overflow:hidden;color:var(--ink);cursor:pointer;box-shadow:0 0 0 1px var(--card)}
+.tev b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tev span{color:var(--mute);font-variant-numeric:tabular-nums}
+.tev:hover{filter:brightness(.97)}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--warn);z-index:2;pointer-events:none}
+.now::before{content:'';position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.tg[data-n="1"] .tg-head{display:none}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.strip button{border:0;background:none;border-radius:10px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mute);min-height:52px}
+.strip button:hover{background:var(--soft)}
+.strip .dn{color:var(--ink)}
+.strip .today .dn{color:var(--acc);font-weight:700}
+.strip .sel .dn{background:var(--pri);color:var(--prink)}
+.strip .has::after{content:'';width:4px;height:4px;border-radius:50%;background:var(--mute)}
+.fh{display:flex;align-items:center;justify-content:space-between}
+#eclose,.fab,.scrim{display:none}
+@media(prefers-reduced-motion:no-preference){
+  .sl-l{animation:sl-l .22s ease-out}.sl-r{animation:sl-r .22s ease-out}
+  @keyframes sl-l{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
+  @keyframes sl-r{from{transform:translateX(-28px);opacity:.4}to{transform:none;opacity:1}}
+}
+select.in{appearance:none;-webkit-appearance:none;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:8px 32px 8px 10px;min-height:40px;width:100%;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2371717a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--ink)}
+.rep{font-size:11px;color:var(--mute);font-weight:500;margin-left:6px}
+.late{font-size:12px;font-weight:500;color:var(--warn);margin-left:6px;white-space:nowrap}
+.chip.dlc{background:color-mix(in srgb,var(--warn) 11%,var(--card))}
+.chip.dlc b{color:var(--warn);font-weight:600}
+.cell.sel .chip.dlc{background:color-mix(in srgb,var(--warn) 11%,var(--card))}
+.ev .t.dlt{color:var(--warn);font-weight:600}
+.mscrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40}
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;z-index:41;box-shadow:0 20px 50px rgba(0,0,0,.25);display:grid;gap:10px}
+.modal h3{font-size:17px;font-weight:600}.modal h4{margin:0;font-size:14px;font-weight:600}
+.modal .mt{margin:0;color:var(--mute);font-size:14px}
+.bkacts{display:flex;gap:8px;flex-wrap:wrap}.bkacts .btn{flex:1 1 160px;min-height:42px}
+.bksep{border-top:1px solid var(--line);margin:4px 0}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;justify-self:start;min-height:40px}
+.filebtn input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.filebtn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+#bkpreview{display:grid;gap:8px}
+.modal .err.ok{color:#16a34a}
+.login{position:fixed;inset:0;background:var(--page);z-index:50;display:grid;place-items:center;padding:16px}
+.lcard{width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;display:grid;gap:12px}
+.lcard h2{font-size:22px;font-weight:600}.lcard .mt{margin:0;color:var(--mute);font-size:14px}
+.lcard label{font-size:12px;color:var(--mute);display:grid;gap:4px;font-weight:500}
+.lcard .btn.pri{min-height:44px}
+/* doelen */
+.gl{display:grid;gap:0}
+.dl{display:grid;grid-template-columns:96px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.dl .cd{font-variant-numeric:tabular-nums;line-height:1.1}
+.dl .cd b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em}
+.dl .cd small{font-size:12px;color:var(--mute)}
+.dl.soon .cd b{color:var(--warn)}
+.dl.past .cd b,.dl.past .cd small{color:var(--warn)}
+.dl .nm{font-weight:500;overflow-wrap:anywhere}.dl .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.dl.done{opacity:.55}.dl.done .nm{text-decoration:line-through}
+.dl input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
+.addd{display:grid;grid-template-columns:minmax(0,1fr) 170px auto;gap:8px;margin-bottom:12px}
+details.fin{margin-top:16px}details.fin summary{cursor:pointer;color:var(--mute);font-size:13px;min-height:36px;display:flex;align-items:center}
+.hb{padding:12px 2px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.hb .nm{font-weight:500;overflow-wrap:anywhere}
+.hb .st{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}.hb .st b{color:var(--ink);font-weight:600}
+.hb .st .ok{color:#16a34a}
+.days{grid-column:1/-1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:420px}
+.days button{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--mute);gap:1px;padding:0}
+.days button b{font-size:13px;color:var(--ink);font-weight:500}
+.days button.on{background:var(--pri);border-color:var(--pri);color:var(--prink)}.days button.on b{color:var(--prink)}
+.days button.tod{box-shadow:0 0 0 2px var(--acc) inset}
+.days button:disabled{opacity:.35;cursor:default}
+.hnav{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;color:var(--mute)}
+.hnav .btn{min-height:32px;min-width:32px;padding:0 8px}
+.addh{display:grid;grid-template-columns:minmax(0,1fr) 170px auto;gap:8px;margin-bottom:12px}
+/* to-do */
+.td{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
+.side{display:grid;gap:2px;padding:8px}
+.lb{display:flex;align-items:center;justify-content:space-between;border:0;border-radius:7px;padding:8px 12px;min-height:40px;background:none;text-align:left;font-weight:500;font-size:14px;color:var(--mute)}
+.lb:hover{background:var(--soft);color:var(--ink)}
+.lb[aria-current=true]{background:var(--soft);color:var(--ink)}
+.cnt{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);min-width:20px;text-align:right}
+.lh h2{font-size:22px;font-weight:600}.lh p{color:var(--mute);margin:4px 0 16px;font-size:14px}
+.add{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.add input{flex:1 1 200px}.add .btn.pri{min-height:40px}
+.tk{display:flex;align-items:center;gap:10px;padding:4px 2px;border-bottom:1px solid var(--line)}
+.tk .tt{flex:1;min-height:40px;border:0;background:none;text-align:left;padding:4px 0;overflow-wrap:anywhere;cursor:text;border-radius:6px}
+.tk .tt:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.tk .ti{flex:1;min-height:36px!important;padding:6px 8px!important}
+.mv{appearance:none;-webkit-appearance:none;border:1px solid transparent;background:none;color:var(--mute);font:inherit;font-size:13px;border-radius:6px;padding:0 8px;height:32px;cursor:pointer;flex:none;max-width:110px}
+.mv:hover,.mv:focus{border-color:var(--line);color:var(--ink);background:var(--soft)}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--pri);color:var(--prink);border-radius:10px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:20;max-width:calc(100vw - 32px)}
+.toast button{border:0;background:none;color:inherit;font-weight:600;padding:0 12px;min-height:36px;border-radius:6px;text-decoration:underline;text-underline-offset:3px}
+.toast button:hover{background:rgba(127,127,127,.2)}
+.tk input{width:18px;height:18px;accent-color:var(--pri);flex:none}
+.tk.done .tt,.tk.done .tt:hover{text-decoration:line-through;color:var(--mute)}
+.sec{font-size:13px;font-weight:600;margin:20px 0 2px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.sec:first-child{margin-top:4px}.sec span{font-weight:400;color:var(--mute)}
+.sec+.empty{border-top:0}
+.seg{display:flex;gap:2px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px;flex:none}
+.seg button{border:0;background:none;border-radius:6px;padding:0 12px;min-height:34px;font-size:13px;font-weight:500;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px var(--line)}
+.grp{font-size:13px;font-weight:600;color:var(--warn);margin:22px 0 2px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.foot{display:flex;justify-content:flex-end;margin-top:12px}
+.link{border:0;background:none;color:var(--mute);font-size:13px;min-height:36px}
+.link:hover{color:var(--ink);text-decoration:underline}
+.note{font-size:12px;color:var(--mute);margin-top:24px}
+@media(max-width:900px){.ag{grid-template-columns:minmax(0,1fr)}.day{position:static}}
+@media(max-width:600px){
+  .top h1{display:none}
+  #bkbtn{padding:6px 10px}
+  .modal{top:auto;bottom:0;left:0;right:0;width:auto;transform:none;border-radius:18px 18px 0 0;max-height:90vh}.tabs{flex:1}.tab{flex:1;padding:6px 8px}
+  #gside{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .addd,.addh{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addd input[type=text],.addh input[type=text]{grid-column:1/-1}
+  .dl{grid-template-columns:72px minmax(0,1fr) auto auto;gap:8px}.dl .cd b{font-size:18px}
+  .top{gap:10px;padding:8px 14px}.top h1{font-size:15px;margin-right:auto}
+  .tab{padding:6px 14px}.status span{display:none}
+  #cal{touch-action:pan-y}
+  .tg-body{height:calc(100vh - 290px);min-height:360px}
+  .tg[data-n="3"] .tev span{display:block}
+  .fab{display:grid;place-items:center;position:fixed;right:18px;bottom:22px;width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:var(--prink);font-size:28px;line-height:1;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:15}
+  body:not(.ag-tab) .fab{display:none}
+  form.f{position:fixed;left:0;right:0;bottom:0;margin:0;background:var(--card);border:0;border-radius:18px 18px 0 0;padding:14px 16px 24px;box-shadow:0 -8px 30px rgba(0,0,0,.2);z-index:31;transform:translateY(110%);visibility:hidden;max-height:90vh;overflow:auto}
+  body.sheet form.f{transform:none;visibility:visible}
+  form.f::before{content:'';width:36px;height:4px;border-radius:2px;background:var(--line);justify-self:center}
+  #eclose{display:grid;place-items:center}
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30}
+  body.sheet .scrim{display:block}
+  .day{padding-bottom:70px}
+  .tg-row,.tg-inner{grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
+  .tg[data-n="7"] .tev span{display:none}.tg[data-n="7"] .tev{padding:2px 3px;font-size:11px}
+  .gut{padding:4px 2px;font-size:10px}
+  #mode{order:5;width:100%;margin:0}#mode button{flex:1}
+  main{padding-top:16px}.card{padding:14px}
+  .bar h2{font-size:19px;width:100%}
+  .bar #tdy{flex:1}
+  .cell{min-height:54px;padding:3px;align-items:center}
+  .cell .chip{width:5px;height:5px;padding:0;font-size:0;border-radius:50%;background:var(--mute)}
+  .cell .more{display:none}
+  .cell .chip.dlc{background:var(--warn)}
+  .td{grid-template-columns:minmax(0,1fr);gap:12px}
+  .side{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px}
+  .lb{justify-content:center;gap:6px;padding:8px 6px;font-size:13px;text-align:center}
+  .lb .cnt{min-width:0}
+}
+@media(prefers-reduced-motion:no-preference){.cell,.lb,.tab,.btn{transition:background .12s,color .12s}form.f{transition:transform .25s ease,visibility .25s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Mijn planner</h1>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-agenda" data-tab="agenda">Agenda</button>
+    <button class="tab" role="tab" id="t-todo" data-tab="todo">To-do</button>
+    <button class="tab" role="tab" id="t-doelen" data-tab="doelen">Doelen</button>
+  </nav>
+  <span class="status" id="status"><i></i><span>Laden…</span></span>
+  <button class="install" id="bkbtn">Back-up</button>
+</header>
+
+<main>
+  <section id="p-agenda" aria-labelledby="t-agenda">
+    <div class="ag">
+      <div class="card">
+        <div class="bar">
+          <h2 id="mlabel"></h2>
+          <div class="seg" id="mode" role="group" aria-label="Weergave"><button type="button" data-mode="dag">Dag</button><button type="button" data-mode="week">Week</button><button type="button" data-mode="maand">Maand</button></div>
+          <button class="btn" id="prev" aria-label="Vorige">‹</button>
+          <button class="btn" id="tdy">Vandaag</button>
+          <button class="btn" id="next" aria-label="Volgende">›</button>
+        </div>
+        <div id="cal"></div>
+      </div>
+      <aside class="day card">
+        <h3 id="dlabel"></h3>
+        <p class="sub" id="dsub"></p>
+        <div id="dlist"></div>
+        <form class="f" id="ef" novalidate>
+          <div class="fh"><h4 id="eftitle">Nieuwe afspraak</h4><button type="button" class="x" id="eclose" aria-label="Sluiten">×</button></div>
+          <label>Titel<input type="text" id="etitle" placeholder="bv. Labo Linux" autocomplete="off"></label>
+          <label>Datum<input type="date" id="edate"></label>
+          <div class="row">
+            <label>Van (optioneel)<input type="time" id="estart"></label>
+            <label>Tot (optioneel)<input type="time" id="eend"></label>
+          </div>
+          <div class="row">
+            <label>Herhalen<select class="in" id="erep"><option value="">Nooit</option><option value="daily">Elke dag</option><option value="weekly">Elke week</option><option value="biweekly">Om de 2 weken</option><option value="monthly">Elke maand</option></select></label>
+            <label id="euntilw" hidden>Tot en met (optioneel)<input type="date" id="euntil"></label>
+          </div>
+          <button type="button" class="link" id="eseries" hidden style="justify-self:start">Hele reeks verwijderen</button>
+          <p class="err" id="eerr"></p>
+          <div class="acts">
+            <button class="btn" type="button" id="ecancel" hidden>Annuleren</button>
+            <button class="btn pri" type="submit" id="esave">Toevoegen</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+  </section>
+
+  <section id="p-todo" aria-labelledby="t-todo" hidden>
+    <div class="td">
+      <nav class="side card" id="side">
+        <button class="lb" data-list="morgen"><span>Vandaag &amp; morgen</span><span class="cnt" id="c-morgen"></span></button>
+        <button class="lb" data-list="week"><span>Deze week</span><span class="cnt" id="c-week"></span></button>
+        <button class="lb" data-list="algemeen"><span>Algemeen</span><span class="cnt" id="c-algemeen"></span></button>
+      </nav>
+      <div class="card">
+        <div class="lh"><h2 id="lname"></h2><p id="lsub"></p></div>
+        <form class="add" id="tf"><div class="seg" id="seg" role="group" aria-label="Voor welke dag"><button type="button" data-day="vandaag">Vandaag</button><button type="button" data-day="morgen">Morgen</button></div><input type="text" id="tin" placeholder="Nieuwe taak…" autocomplete="off" aria-label="Nieuwe taak"><button class="btn pri" type="submit">Toevoegen</button></form>
+        <div id="tlist"></div>
+        <div class="foot"><button class="link" id="clear" hidden>Voltooide taken wissen</button></div>
+      </div>
+    </div>
+  </section>
+  <section id="p-doelen" aria-labelledby="t-doelen" hidden>
+    <div class="td">
+      <nav class="side card" id="gside">
+        <button class="lb" data-g="deadlines"><span>Deadlines</span><span class="cnt" id="c-deadlines"></span></button>
+        <button class="lb" data-g="gewoontes"><span>Gewoontes</span><span class="cnt" id="c-gewoontes"></span></button>
+      </nav>
+      <div class="card" id="gmain">
+        <div id="gdead">
+          <div class="lh"><h2>Deadlines</h2><p>Examens, inleverdata en andere dingen met een vaste einddatum</p></div>
+          <form class="addd" id="df"><input type="text" id="dtitle" placeholder="bv. Examen Databases" autocomplete="off" aria-label="Naam"><input type="date" id="ddate" aria-label="Datum"><button class="btn pri" type="submit">Toevoegen</button></form>
+          <p class="err" id="derr"></p>
+          <div class="gl" id="dlistg"></div>
+          <details class="fin" id="dfin" hidden><summary id="dfinsum"></summary><div class="gl" id="dfinlist"></div></details>
+        </div>
+        <div id="ghab" hidden>
+          <div class="lh"><h2>Gewoontes</h2><p>Vaste dingen die je elke week wilt doen</p></div>
+          <form class="addh" id="hf"><input type="text" id="htitle" placeholder="bv. Uur aan eigen project" autocomplete="off" aria-label="Gewoonte"><select class="in" id="hfreq" aria-label="Hoe vaak"><option value="7">Elke dag</option><option value="6">6× per week</option><option value="5">5× per week</option><option value="4">4× per week</option><option value="3" selected>3× per week</option><option value="2">2× per week</option><option value="1">1× per week</option></select><button class="btn pri" type="submit">Toevoegen</button></form>
+          <div class="hnav"><button class="btn" id="hprev" aria-label="Vorige week">‹</button><span id="hweek"></span><button class="btn" id="hnext" aria-label="Volgende week">›</button></div>
+          <div id="hlist"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="note" id="note"></p>
+</main>
+<div class="login" id="login" hidden>
+  <form class="lcard" id="lf" novalidate>
+    <h2>Mijn planner</h2>
+    <p class="mt">Log in met het account dat je in Supabase hebt aangemaakt. Je blijft daarna ingelogd op dit toestel.</p>
+    <label>E-mailadres<input type="email" id="lmail" autocomplete="username" inputmode="email"></label>
+    <label>Wachtwoord<input type="password" id="lpw" autocomplete="current-password"></label>
+    <p class="err" id="lerr"></p>
+    <button class="btn pri" type="submit" id="lbtn">Inloggen</button>
+  </form>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="mscrim" id="bkscrim" hidden></div>
+<div class="modal" id="bk" role="dialog" aria-modal="true" aria-labelledby="bktitle" hidden>
+  <div class="fh"><h3 id="bktitle">Back-up</h3><button type="button" class="x" id="bkclose" aria-label="Sluiten">×</button></div>
+  <p class="mt">Bewaar een kopie van al je afspraken, taken, deadlines en gewoontes als bestand. Zo ben je niets kwijt, wat er ook met de app gebeurt.</p>
+  <p class="mt" id="bklast"></p>
+  <div class="bkacts">
+    <button class="btn pri" id="bkdl">Back-up downloaden</button>
+    <button class="btn" id="bkcopy">Kopiëren als tekst</button>
+  </div>
+  <p class="err" id="bkmsg" role="status"></p>
+  <div class="bksep"></div>
+  <h4>Back-up terugzetten</h4>
+  <p class="mt">Kies een back-upbestand (.json). Items uit de back-up worden teruggezet; wat je nu hebt, blijft staan.</p>
+  <label class="btn filebtn">Bestand kiezen<input type="file" id="bkfile" accept=".json,application/json"></label>
+  <div id="bkpreview" hidden><p class="mt" id="bksum"></p><button class="btn pri" id="bkrestore">Terugzetten</button></div>
+  <div class="bksep"></div>
+  <p class="mt" id="acct"></p>
+  <button class="btn" id="logout" style="justify-self:start">Uitloggen</button>
+</div>
+<button class="fab" id="fab" aria-label="Nieuwe afspraak">+</button>
+<div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">Ongedaan maken</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x};
+const monday=d=>addDays(d,-((d.getDay()+6)%7));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MONTHS=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+const WDAYS=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+const longDate=d=>WDAYS[d.getDay()]+' '+d.getDate()+' '+MONTHS[d.getMonth()];
+const shortDate=d=>d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3);
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const lsGet=(k,f)=>{try{return localStorage.getItem(k)??f}catch(e){return f}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+
+let items={};
+const now=new Date();
+const view={tab:'agenda',month:new Date(now.getFullYear(),now.getMonth(),1),sel:iso(now),list:lsGet('planner-list','morgen'),edit:null};
+let store=null;
+
+function setStatus(text,warn){const s=$('#status');s.className='status'+(warn?' warn':'');s.lastElementChild.textContent=text}
+function fail(){setStatus('Opslaan mislukt — probeer opnieuw',true)}
+
+/* ---------- opslag (Supabase) ---------- */
+const SB_URL='https://dirymubingwfokejfbtq.supabase.co',SB_KEY='sb_publishable_Uyx-cwSsQbRaPfQyhyQ5ew_wMwIqgUM';
+let sb=null,uid=null,chan=null;
+function localMode(msg){
+  try{items=JSON.parse(lsGet('planner-items','{}'))||{}}catch(e){items={}}
+  const save=()=>lsSet('planner-items',JSON.stringify(items));
+  store={put:async(id,o)=>{items[id]=o;save();render()},del:async id=>{delete items[id];save();render()}};
+  setStatus('Alleen op dit toestel',true);$('#note').textContent=msg;render();
+}
+function cacheSave(){if(uid)lsSet('planner-cache-'+uid,JSON.stringify(items))}
+function showLogin(){$('#login').hidden=false;setStatus('Niet ingelogd',true);setTimeout(()=>$('#lmail').focus(),50)}
+async function init(){
+  if(!window.supabase||SB_URL.startsWith('__')){localMode('Synchronisatie is niet ingesteld: je gegevens worden alleen in deze browser bewaard.');return}
+  try{
+    sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+    const {data}=await sb.auth.getSession();
+    if(data&&data.session)start(data.session.user);else showLogin();
+  }catch(e){localMode('Synchronisatie kon niet starten: je gegevens worden alleen in deze browser bewaard.')}
+}
+async function start(user){
+  uid=user.id;$('#login').hidden=true;$('#acct').textContent='Ingelogd als '+(user.email||'');
+  try{items=JSON.parse(lsGet('planner-cache-'+uid,'{}'))||{}}catch(e){items={}}render();
+  store={
+    put:async(k,o)=>{items[k]=o;cacheSave();render();const {error}=await sb.from('items').upsert({user_id:uid,id:k,data:o,updated_at:new Date().toISOString()});if(error)fail()},
+    del:async k=>{delete items[k];cacheSave();render();const {error}=await sb.from('items').delete().eq('id',k);if(error)fail()}
+  };
+  await pull();
+  if(chan)sb.removeChannel(chan);
+  chan=sb.channel('items-'+uid).on('postgres_changes',{event:'*',schema:'public',table:'items'},p=>{
+    if(p.eventType==='DELETE'){const o=p.old||{};if(o.user_id&&o.user_id!==uid)return;if(o.id&&items[o.id]){delete items[o.id];cacheSave();render()}return}
+    const n=p.new;if(!n||n.user_id!==uid)return;items[n.id]=n.data;cacheSave();render();
+  }).subscribe(st=>{if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')setStatus('Live-sync onderbroken',true)});
+}
+async function pull(){
+  if(!sb||!uid)return;
+  const {data,error}=await sb.from('items').select('id,data').range(0,9999);
+  if(error){setStatus(navigator.onLine?'Kan niet synchroniseren':'Offline',true);return}
+  const next={};for(const r of data)next[r.id]=r.data;items=next;cacheSave();render();setStatus('Gesynchroniseerd');
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+window.addEventListener('online',pull);
+window.addEventListener('offline',()=>setStatus('Offline',true));
+$('#lf').addEventListener('submit',async e=>{
+  e.preventDefault();if(!sb)return;const m=$('#lmail').value.trim(),p=$('#lpw').value;
+  if(!m||!p){$('#lerr').textContent='Vul je e-mailadres en wachtwoord in.';return}
+  $('#lbtn').disabled=true;$('#lerr').textContent='';
+  const {data,error}=await sb.auth.signInWithPassword({email:m,password:p});
+  $('#lbtn').disabled=false;
+  if(error||!data.user){$('#lerr').textContent=navigator.onLine?'E-mailadres of wachtwoord klopt niet.':'Je bent offline.';return}
+  $('#lpw').value='';start(data.user);
+});
+
+/* ---------- verwijderen met ongedaan maken ---------- */
+let undoBuf=[],undoTimer=null;
+async function remove(list,msg){
+  if(!store||!list.length)return;
+  undoBuf=list.map(id=>[id,items[id]]).filter(([,o])=>o);
+  for(const id of list)await store.del(id);
+  $('#tmsg').textContent=msg;$('#toast').hidden=false;
+  clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$('#toast').hidden=true;undoBuf=[]},7000);
+}
+$('#undo').onclick=async()=>{const b=undoBuf;undoBuf=[];clearTimeout(undoTimer);$('#toast').hidden=true;for(const [id,o] of b)await store.put(id,o)};
+
+/* ---------- tabbladen ---------- */
+function showTab(t){
+  view.tab=['todo','doelen'].includes(t)?t:'agenda';
+  for(const b of document.querySelectorAll('.tab'))b.setAttribute('aria-selected',String(b.dataset.tab===view.tab));
+  for(const k of ['agenda','todo','doelen'])$('#p-'+k).hidden=view.tab!==k;
+  document.body.classList.toggle('ag-tab',view.tab==='agenda');
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.tab;showTab(b.dataset.tab)}));
+window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+
+/* ---------- agenda ---------- */
+const diffDays=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+function occurs(e,k){
+  if(k===e.date)return !(e.skip||[]).includes(k);
+  if(!e.repeat||k<e.date||(e.until&&k>e.until)||(e.skip||[]).includes(k))return false;
+  const n=diffDays(e.date,k);
+  if(e.repeat==='daily')return true;if(e.repeat==='weekly')return n%7===0;if(e.repeat==='biweekly')return n%14===0;
+  if(e.repeat==='monthly')return parse(k).getDate()===parse(e.date).getDate();return false;
+}
+const REPN={daily:'elke dag',weekly:'elke week',biweekly:'om de 2 weken',monthly:'elke maand'};
+const events=()=>Object.entries(items).filter(([,o])=>o&&o.kind==='event').map(([id,o])=>({id,...o}))
+  .sort((a,b)=>(a.start||'').localeCompare(b.start||'')||String(a.title).localeCompare(String(b.title)));
+view.mode=['dag','week','maand'].includes(lsGet('planner-mode',''))?lsGet('planner-mode',''):'maand';
+let calKey='';
+const toMin=t=>{if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m};
+function layout(list){
+  const evs=list.map(e=>{const s=toMin(e.start),en=toMin(e.end);return{e,s,en:Math.max(en!=null&&en>s?en:s+60,s+30)}}).sort((a,b)=>a.s-b.s||b.en-a.en);
+  let cl=[],ends=[],maxEnd=-1;
+  const flush=()=>{cl.forEach(x=>x.n=ends.length);cl=[];ends=[];maxEnd=-1};
+  for(const x of evs){if(cl.length&&x.s>=maxEnd)flush();let c=ends.findIndex(v=>v<=x.s);if(c<0){c=ends.length;ends.push(x.en)}else ends[c]=x.en;x.c=c;cl.push(x);maxEnd=Math.max(maxEnd,x.en)}
+  flush();return evs;
+}
+function monthHTML(by,today){
+  const m=view.month,start=monday(m);
+  let h='<div class="wd"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span></div><div class="grid" id="grid">';
+  for(let i=0;i<42;i++){
+    const d=addDays(start,i),k=iso(d),l=by(k);
+    const cls=['cell',d.getMonth()!==m.getMonth()?'out':'',k===today?'today':'',k===view.sel?'sel':''].join(' ');
+    h+=`<button class="${cls}" data-d="${k}" aria-label="${esc(longDate(d))}, ${l.length} afspraken"><span class="dn">${d.getDate()}</span>`+
+      l.slice(0,3).map(e=>e.dl?`<span class="chip dlc"><b>Deadline</b> ${esc(e.title)}</span>`:`<span class="chip">${e.start?'<b>'+esc(e.start)+'</b> ':''}${esc(e.title)}</span>`).join('')+
+      (l.length>3?`<span class="more">+${l.length-3} meer</span>`:'')+'</button>';
+  }
+  return h+'</div>';
+}
+function timeHTML(days,by,today){
+  const n=days.length,SH=['zo','ma','di','wo','do','vr','za'];
+  let head='',all='',cols='',hrs='';
+  for(let i=1;i<24;i++)hrs+=`<span style="top:calc(var(--h)*${i})">${pad(i)}:00</span>`;
+  const nowD=new Date(),nowM=nowD.getHours()*60+nowD.getMinutes();
+  for(const d of days){
+    const k=iso(d),l=by(k);
+    head+=`<button data-d="${k}" class="${k===today?'today':''} ${k===view.sel?'sel':''}" aria-label="${esc(longDate(d))}">${SH[d.getDay()]}<span class="dn">${d.getDate()}</span></button>`;
+    all+=`<div>`+l.filter(e=>!e.start).map(e=>e.dl?`<button class="chip dlc" style="border:0;text-align:left;cursor:pointer" data-dl="${esc(e.id)}"><b>Deadline</b> ${esc(e.title)}</button>`:`<button class="chip" style="border:0;text-align:left;cursor:pointer" data-ev="${esc(e.id)}" data-k="${k}">${esc(e.title)}</button>`).join('')+`</div>`;
+    cols+=`<div class="col${k===today?' today':''}" data-col="${k}">`+layout(l.filter(e=>e.start)).map(x=>
+      `<button class="tev" data-ev="${esc(x.e.id)}" data-k="${k}" style="top:calc(var(--h)*${x.s/60});height:calc(var(--h)*${(x.en-x.s)/60} - 2px);left:calc(${x.c}*100%/${x.n} + 2px);width:calc(100%/${x.n} - 4px)"><b>${esc(x.e.title)}</b><span>${esc(x.e.start)}${x.e.end?'–'+esc(x.e.end):''}</span></button>`).join('')+
+      (k===today?`<div class="now" style="top:calc(var(--h)*${nowM/60})"></div>`:'')+`</div>`;
+  }
+  return `<div class="tg" data-n="${n}" style="--n:${n}"><div class="tg-row tg-head"><div class="gut"></div>${head}</div><div class="tg-row tg-all"><div class="gut">hele dag</div>${all}</div><div class="tg-body" id="tgb"><div class="tg-inner"><div class="hrs">${hrs}</div>${cols}</div></div></div>`;
+}
+const mq=matchMedia('(max-width:600px)');const isPhone=()=>mq.matches;
+mq.addEventListener?.('change',()=>render());
+function stripHTML(sd,by,today){
+  const SH=['zo','ma','di','wo','do','vr','za'],m=monday(sd);
+  return '<div class="strip">'+Array.from({length:7},(_,i)=>{const d=addDays(m,i),k=iso(d);
+    return `<button data-d="${k}" class="${k===today?'today':''} ${k===view.sel?'sel':''} ${by(k).length?'has':''}" aria-label="${esc(longDate(d))}">${SH[d.getDay()]}<span class="dn">${d.getDate()}</span></button>`}).join('')+'</div>';
+}
+let slide='';
+function renderAgenda(){
+  const today=iso(new Date()),sd=parse(view.sel);
+  document.querySelector('#mode [data-mode=week]').textContent=isPhone()?'3 dagen':'Week';
+  const evs=events(),memo={},dls=Object.entries(items).filter(([,o])=>o&&o.kind==='deadline'&&!o.done).map(([id,o])=>({id,title:o.title,date:o.date,start:'',dl:true}));
+  const by=k=>memo[k]||(memo[k]=dls.filter(d=>d.date===k).concat(evs.filter(e=>occurs(e,k))));
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===view.mode)));
+  const old=$('#tgb'),scroll=old?old.scrollTop:null,key=view.mode;
+  if(view.mode==='maand'){
+    $('#mlabel').textContent=MONTHS[view.month.getMonth()]+' '+view.month.getFullYear();
+    $('#cal').innerHTML=monthHTML(by,today);
+  }else{
+    const three=view.mode==='week'&&isPhone();
+    const days=view.mode==='dag'?[sd]:three?[0,1,2].map(i=>addDays(sd,i)):Array.from({length:7},(_,i)=>addDays(monday(sd),i));
+    if(view.mode==='dag')$('#mlabel').textContent=longDate(sd)+' '+sd.getFullYear();
+    else{const a=days[0],b=days[days.length-1];$('#mlabel').textContent=shortDate(a)+' – '+shortDate(b)+' '+b.getFullYear()}
+    $('#cal').innerHTML=(view.mode==='dag'||three?stripHTML(sd,by,today):'')+timeHTML(days,by,today);
+    const tb=$('#tgb');const sbw=tb.offsetWidth-tb.clientWidth;if(sbw>0)$('#cal .tg').style.setProperty('--sb',sbw+'px');tb.scrollTop=(scroll!=null&&calKey===key)?scroll:Math.max(0,toMin('07:30')/60*48);
+  }
+  calKey=key;
+  if(slide){const t=$('#cal .tg')||$('#cal .grid');if(t)t.classList.add(slide);slide=''}
+  const list=by(view.sel);
+  $('#dlabel').textContent=longDate(sd);
+  const na=list.filter(e=>!e.dl).length,nd=list.length-na;
+  $('#dsub').textContent=[na?na+(na===1?' afspraak':' afspraken'):'',nd?nd+(nd===1?' deadline':' deadlines'):''].filter(Boolean).join(' · ')||'Geen afspraken';
+  $('#dlist').innerHTML=list.length?list.map(e=>e.dl?`<div class="ev"><span class="t dlt">Deadline</span><button class="n" data-dl="${esc(e.id)}" title="Bekijk in Doelen">${esc(e.title)}</button></div>`:`<div class="ev"><span class="t">${e.start?esc(e.start)+(e.end?'–'+esc(e.end):''):'Hele dag'}</span><button class="n" data-edit="${esc(e.id)}" title="Bewerken">${esc(e.title)}${e.repeat?`<span class="rep">↻ ${REPN[e.repeat]||''}</span>`:''}</button><button class="x" data-del="${esc(e.id)}" aria-label="Verwijder ${esc(e.title)}">×</button></div>`).join(''):`<p class="empty">${isPhone()?'Tik op + om iets in te plannen.':'Klik op "Toevoegen" om iets in te plannen.'}</p>`;
+  if(!view.edit)$('#edate').value=view.sel;
+}
+function startEdit(id){
+  const o=items[id];if(!o)return;view.edit=id;openSheet();$('#etitle').value=o.title||'';$('#edate').value=o.date;$('#estart').value=o.start||'';$('#eend').value=o.end||'';$('#erep').value=o.repeat||'';$('#euntil').value=o.until||'';$('#euntilw').hidden=!o.repeat;$('#eseries').hidden=!o.repeat;
+  $('#eftitle').textContent='Afspraak bewerken';$('#esave').textContent='Opslaan';$('#ecancel').hidden=false;$('#etitle').focus();
+}
+function resetForm(){view.edit=null;$('#ef').reset();$('#euntilw').hidden=true;$('#eseries').hidden=true;$('#edate').value=view.sel;$('#eftitle').textContent='Nieuwe afspraak';$('#esave').textContent='Toevoegen';$('#ecancel').hidden=true;$('#eerr').textContent=''}
+const setSel=k=>{view.sel=k;const d=parse(k);view.month=new Date(d.getFullYear(),d.getMonth(),1)};
+$('#cal').addEventListener('click',e=>{
+  if(view.justSwiped&&Date.now()-view.justSwiped<400)return;
+  if(e.target.closest('[data-dl]')){openDeadlines();return}
+  const ev=e.target.closest('[data-ev]');
+  if(ev){const o=items[ev.dataset.ev];if(o){setSel(ev.dataset.k||o.date);render();startEdit(ev.dataset.ev)}return}
+  const col=e.target.closest('[data-col]');
+  if(col){
+    const r=col.getBoundingClientRect(),m=Math.max(0,Math.min(23*60+30,Math.floor((e.clientY-r.top)/48*2)*30));
+    setSel(col.dataset.col);resetForm();render();
+    $('#estart').value=pad(Math.floor(m/60))+':'+pad(m%60);const en=m+60;$('#eend').value=en<24*60?pad(Math.floor(en/60))+':'+pad(en%60):'23:59';
+    openSheet();$('#etitle').focus();return;
+  }
+  const c=e.target.closest('[data-d]');if(!c)return;setSel(c.dataset.d);if(!view.edit)resetForm();render();
+});
+$('#mode').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b)return;view.mode=b.dataset.mode;lsSet('planner-mode',view.mode);render()});
+function step(dir,n){
+  if(view.mode==='maand')view.month=new Date(view.month.getFullYear(),view.month.getMonth()+dir,1);
+  else setSel(iso(addDays(parse(view.sel),dir*(n||(view.mode==='week'?(isPhone()?3:7):1)))));
+  slide=dir>0?'sl-l':'sl-r';
+  if(!view.edit)resetForm();render();
+}
+let tx=null;
+$('#cal').addEventListener('touchstart',e=>{const t=e.touches[0];tx={x:t.clientX,y:t.clientY,t:Date.now()}},{passive:true});
+$('#cal').addEventListener('touchend',e=>{
+  if(!tx)return;const t=e.changedTouches[0],dx=t.clientX-tx.x,dy=t.clientY-tx.y,dt=Date.now()-tx.t;tx=null;
+  if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)&&dt<700){view.justSwiped=Date.now();step(dx<0?1:-1,view.mode==='maand'?0:1)}
+},{passive:true});
+/* onderblad (telefoon) */
+const openSheet=()=>{if(isPhone())document.body.classList.add('sheet')};
+const closeSheet=()=>document.body.classList.remove('sheet');
+$('#fab').onclick=()=>{resetForm();openSheet();setTimeout(()=>$('#etitle').focus(),260)};
+$('#scrim').onclick=closeSheet;$('#eclose').onclick=()=>{closeSheet();resetForm()};
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+$('#tdy').onclick=()=>{const n=new Date();view.month=new Date(n.getFullYear(),n.getMonth(),1);view.sel=iso(n);if(!view.edit)resetForm();render()};
+function openDeadlines(){closeSheet();view.g='deadlines';lsSet('planner-g','deadlines');location.hash='doelen';showTab('doelen');renderGoals();window.scrollTo(0,0)}
+$('#dlist').addEventListener('click',e=>{
+  if(e.target.closest('[data-dl]')){openDeadlines();return}
+  const del=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
+  if(del&&store){const id=del.dataset.del,o=items[id];if(view.edit===id)resetForm();
+    if(o&&o.repeat){const prev=o;store.put(id,{...o,skip:[...(o.skip||[]),view.sel]});undoBuf=[[id,prev]];$('#tmsg').textContent='Alleen deze keer verwijderd';$('#toast').hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$('#toast').hidden=true;undoBuf=[]},7000)}
+    else remove([id],'Afspraak verwijderd')}
+  if(ed)startEdit(ed.dataset.edit);
+});
+$('#erep').onchange=()=>{$('#euntilw').hidden=!$('#erep').value};
+$('#eseries').onclick=()=>{const id=view.edit;if(!id)return;resetForm();closeSheet();remove([id],'Reeks verwijderd')};
+$('#ecancel').onclick=()=>{resetForm();closeSheet()};
+$('#ef').addEventListener('submit',e=>{
+  e.preventDefault();if(!store)return;
+  const title=$('#etitle').value.trim(),date=$('#edate').value,start=$('#estart').value,end=$('#eend').value;
+  if(!title){$('#eerr').textContent='Geef de afspraak een titel.';return}
+  if(!date){$('#eerr').textContent='Kies een datum.';return}
+  if(start&&end&&end<start){$('#eerr').textContent='De eindtijd ligt voor de begintijd.';return}
+  const repeat=$('#erep').value,until=repeat?$('#euntil').value:'';
+  if(until&&until<date){$('#eerr').textContent='De einddatum van de herhaling ligt voor de startdatum.';return}
+  const id=view.edit||newId('e'),old=view.edit?items[view.edit]:null;
+  const ev={kind:'event',title,date,start:start||'',end:start?end:'',created:old?.created||Date.now()};if(repeat){ev.repeat=repeat;if(until)ev.until=until;if(old&&old.skip)ev.skip=old.skip}
+  store.put(id,ev);
+  if(!repeat)view.sel=date;const d=parse(view.sel);view.month=new Date(d.getFullYear(),d.getMonth(),1);resetForm();closeSheet();render();
+});
+
+/* ---------- to-do ---------- */
+const LISTS={morgen:'Vandaag & morgen',week:'Deze week',algemeen:'Algemeen'};
+function keys(){const n=new Date();return{td:iso(n),tm:iso(addDays(n,1)),wk:iso(monday(n))}}
+view.day=lsGet('planner-day','morgen')==='vandaag'?'vandaag':'morgen';
+function tasksFor(l){
+  const {td,tm,wk}=keys(),today=[],tom=[],cur=[],old=[];
+  for(const [id,o] of Object.entries(items)){
+    if(!o||o.kind!=='task'||o.list!==l)continue;const t={id,...o};
+    if(l==='morgen'){if(o.date===td)today.push(t);else if(o.date===tm)tom.push(t);else if(o.date<td&&!o.done){t.late=o.date;today.push(t)}}
+    else if(l==='week'){if(o.week===wk)cur.push(t);else if(o.week<wk&&!o.done){t.lateWk=1;cur.push(t)}}
+    else cur.push(t);
+  }
+  const s=(a,b)=>(a.done-b.done)||((b.late||b.lateWk?1:0)-(a.late||a.lateWk?1:0))||(a.created-b.created);
+  today.sort(s);tom.sort(s);
+  return{cur:l==='morgen'?today.concat(tom):cur.sort(s),old:old.sort(s),today,tom};
+}
+const MOVES=[['vandaag','Vandaag'],['morgen','Morgen'],['week','Deze week'],['algemeen','Algemeen']];
+function place(t){const {td,tm,wk}=keys();if(t.list==='morgen')return t.date===tm?'morgen':'vandaag';return t.list}
+view.editTask=null;view.draft='';
+const row=t=>{
+  const id=esc(t.id),cur=place(t);
+  const title=view.editTask===t.id
+    ?`<input type="text" class="ti" data-ti="${id}" value="${esc(view.draft)}" aria-label="Taak bewerken">`
+    :`<button class="tt" data-et="${id}" title="Klik om te bewerken">${esc(t.title)}${t.late?` <span class="late">${t.late===iso(addDays(new Date(),-1))?'van gisteren':'sinds '+esc(shortDate(parse(t.late)))}</span>`:t.lateWk?' <span class="late">van vorige week</span>':''}</button>`;
+  const mv=`<select class="mv" data-mv="${id}" aria-label="Verplaats ${esc(t.title)}"><option value="" selected>Verplaats</option>${MOVES.filter(([k])=>k!==cur||(cur==='vandaag'&&t.date!==keys().td)).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select>`;
+  return `<div class="tk${t.done?' done':''}"><input type="checkbox" data-tog="${id}"${t.done?' checked':''} aria-label="Afvinken: ${esc(t.title)}">${title}${t.done?'':mv}<button class="x" data-tdel="${id}" aria-label="Verwijder ${esc(t.title)}">×</button></div>`;
+};
+function moveTask(id,to){
+  const o=items[id];if(!o||!store)return;const {td,tm,wk}=keys();
+  const n={...o};delete n.date;delete n.week;
+  if(to==='vandaag'){n.list='morgen';n.date=td}else if(to==='morgen'){n.list='morgen';n.date=tm}
+  else if(to==='week'){n.list='week';n.week=wk}else n.list='algemeen';
+  store.put(id,n);
+}
+function saveEdit(){
+  const id=view.editTask;if(!id)return;view.editTask=null;
+  const v=view.draft.trim(),o=items[id];
+  if(o&&v&&v!==o.title&&store)store.put(id,{...o,title:v});
+  renderTodo();
+}
+const sec=(name,d,list)=>`<h3 class="sec">${name} <span>${esc(longDate(d))}</span></h3>`+(list.length?list.map(row).join(''):'<p class="empty">Nog niets gepland.</p>');
+function renderTodo(){
+  if(!LISTS[view.list])view.list='morgen';
+  const n=new Date();
+  for(const l in LISTS){const {cur,old}=tasksFor(l);const open=cur.concat(old).filter(t=>!t.done).length;$('#c-'+l).textContent=open||'';}
+  document.querySelectorAll('#side .lb').forEach(b=>b.setAttribute('aria-current',String(b.dataset.list===view.list)));
+  $('#lname').textContent=LISTS[view.list];
+  const mo=monday(n);
+  $('#lsub').textContent=view.list==='morgen'?'Wat je vandaag en morgen moet doen':view.list==='week'?shortDate(mo)+' – '+shortDate(addDays(mo,6)):'Taken zonder vaste datum';
+  $('#seg').hidden=view.list!=='morgen';
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===view.day)));
+  const {cur,old,today,tom}=tasksFor(view.list);
+  let h;
+  if(view.list==='morgen')h=sec('Vandaag',n,today)+sec('Morgen',addDays(n,1),tom);
+  else h=cur.length?cur.map(row).join(''):'<p class="empty">Nog niets op deze lijst.</p>';
+  if(old.length)h+=`<p class="grp">${view.list==='morgen'?'Nog open van eerder':'Nog open van vorige weken'}</p>`+old.map(row).join('');
+  $('#tlist').innerHTML=h;
+  $('#clear').hidden=!cur.some(t=>t.done);
+}
+$('#side').addEventListener('click',e=>{const b=e.target.closest('.lb');if(!b)return;view.list=b.dataset.list;lsSet('planner-list',view.list);render();$('#tin').focus()});
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;view.day=b.dataset.day;lsSet('planner-day',view.day);renderTodo();$('#tin').focus()});
+$('#tf').addEventListener('submit',e=>{
+  e.preventDefault();const title=$('#tin').value.trim();if(!title||!store)return;
+  const {td,tm,wk}=keys(),o={kind:'task',list:view.list,title,done:false,created:Date.now()};
+  if(view.list==='morgen')o.date=view.day==='vandaag'?td:tm;if(view.list==='week')o.week=wk;
+  store.put(newId('t'),o);$('#tin').value='';
+});
+$('#tlist').addEventListener('change',e=>{
+  const id=e.target.dataset.tog;if(id&&items[id]&&store)store.put(id,{...items[id],done:e.target.checked});
+  const m=e.target.dataset.mv;if(m&&e.target.value)moveTask(m,e.target.value);
+});
+$('#tlist').addEventListener('input',e=>{if(e.target.dataset.ti)view.draft=e.target.value});
+$('#tlist').addEventListener('keydown',e=>{if(!e.target.dataset.ti)return;if(e.key==='Enter'){e.preventDefault();saveEdit()}if(e.key==='Escape'){view.editTask=null;renderTodo()}});
+$('#tlist').addEventListener('focusout',e=>{if(e.target.dataset.ti&&view.editTask)saveEdit()});
+$('#tlist').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tdel]');if(b){remove([b.dataset.tdel],'Taak verwijderd');return}
+  const et=e.target.closest('[data-et]');
+  if(et&&items[et.dataset.et]){view.editTask=et.dataset.et;view.draft=items[view.editTask].title||'';renderTodo();const i=document.querySelector('.ti');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+});
+$('#clear').onclick=()=>{const ids=tasksFor(view.list).cur.filter(t=>t.done).map(t=>t.id);remove(ids,ids.length===1?'1 taak gewist':ids.length+' taken gewist')};
+
+/* ---------- doelen ---------- */
+view.g=lsGet('planner-g','deadlines')==='gewoontes'?'gewoontes':'deadlines';view.hw=0;
+const DUTCH_N=n=>n===1?'1 dag':n+' dagen';
+function cdText(d){const n=diffDays(iso(new Date()),d);
+  if(n===0)return['Vandaag',''];if(n===1)return['Morgen',''];if(n<0)return[DUTCH_N(-n),'te laat'];
+  if(n<14)return[DUTCH_N(n),'nog'];const w=Math.floor(n/7);return[w+' weken',n%7?'en '+DUTCH_N(n%7):'nog'];}
+const dRow=x=>{const n=diffDays(iso(new Date()),x.date),[a,b]=cdText(x.date);
+  const cls=['dl',x.done?'done':'',!x.done&&n<0?'past':'',!x.done&&n>=0&&n<=3?'soon':''].join(' ');
+  return `<div class="${cls}"><div class="cd"><b>${esc(a)}</b><small>${esc(b)}</small></div><div class="nm">${esc(x.title)}<small>${esc(longDate(parse(x.date)))} ${parse(x.date).getFullYear()}</small></div><input type="checkbox" data-dt="${esc(x.id)}"${x.done?' checked':''} aria-label="Afgerond: ${esc(x.title)}"><button class="x" data-dd="${esc(x.id)}" aria-label="Verwijder ${esc(x.title)}">×</button></div>`};
+function habStats(h,wkStart){
+  const log=h.log||{},target=Number(h.freq)||7,today=iso(new Date());
+  const inWeek=m=>Array.from({length:7},(_,i)=>iso(addDays(m,i))).filter(k=>log[k]).length;
+  const thisW=inWeek(wkStart);let streak=0,unit;
+  if(target===7){unit='dagen';let d=new Date();if(!log[iso(d)])d=addDays(d,-1);while(log[iso(d)]){streak++;d=addDays(d,-1)}}
+  else{unit='weken';let m=monday(new Date());if(inWeek(m)>=target)streak++;m=addDays(m,-7);while(inWeek(m)>=target){streak++;m=addDays(m,-7)}}
+  return{thisW,target,streak,unit,today};
+}
+function renderGoals(){
+  document.querySelectorAll('#gside .lb').forEach(b=>b.setAttribute('aria-current',String(b.dataset.g===view.g)));
+  $('#gdead').hidden=view.g!=='deadlines';$('#ghab').hidden=view.g!=='gewoontes';
+  const all=Object.entries(items).filter(([,o])=>o&&o.kind==='deadline').map(([id,o])=>({id,...o})).sort((a,b)=>a.date.localeCompare(b.date));
+  const open=all.filter(x=>!x.done),fin=all.filter(x=>x.done).reverse();
+  $('#c-deadlines').textContent=open.length||'';
+  $('#dlistg').innerHTML=open.length?open.map(dRow).join(''):'<p class="empty">Nog geen deadlines. Voeg je eerste examen of inleverdatum toe.</p>';
+  $('#dfin').hidden=!fin.length;$('#dfinsum').textContent='Afgerond ('+fin.length+')';$('#dfinlist').innerHTML=fin.map(dRow).join('');
+  if(!$('#ddate').value)$('#ddate').value=iso(addDays(new Date(),7));
+  const habs=Object.entries(items).filter(([,o])=>o&&o.kind==='habit').map(([id,o])=>({id,...o})).sort((a,b)=>a.created-b.created);
+  const m=addDays(monday(new Date()),view.hw*7),SH=['ma','di','wo','do','vr','za','zo'],today=iso(new Date());
+  $('#hweek').textContent=view.hw===0?'Deze week':shortDate(m)+' – '+shortDate(addDays(m,6));
+  $('#hnext').disabled=view.hw>=0;
+  let done=0;
+  $('#hlist').innerHTML=habs.length?habs.map(h=>{const st=habStats(h,m);if(habStats(h,monday(new Date())).thisW>=st.target)done++;
+    const days=Array.from({length:7},(_,i)=>{const k=iso(addDays(m,i));return `<button data-h="${esc(h.id)}" data-k="${k}" class="${(h.log||{})[k]?'on':''} ${k===today?'tod':''}"${k>today?' disabled':''} aria-label="${esc(h.title)} op ${esc(longDate(addDays(m,i)))}"><span>${SH[i]}</span><b>${addDays(m,i).getDate()}</b></button>`}).join('');
+    return `<div class="hb"><div class="nm">${esc(h.title)}</div><button class="x" data-hd="${esc(h.id)}" aria-label="Verwijder ${esc(h.title)}">×</button>
+      <div class="st"><b class="${st.thisW>=st.target?'ok':''}">${st.thisW}/${st.target}</b> ${view.hw===0?'deze week':'die week'} · reeks: <b>${st.streak}</b> ${st.streak===1?(st.unit==='dagen'?'dag':'week'):st.unit}</div><div></div>
+      <div class="days">${days}</div></div>`}).join(''):'<p class="empty">Nog geen gewoontes. Voeg er een toe, bijvoorbeeld een uur per avond aan je eigen project.</p>';
+  $('#c-gewoontes').textContent=habs.length?done+'/'+habs.length:'';
+}
+$('#gside').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;view.g=b.dataset.g;lsSet('planner-g',view.g);renderGoals()});
+$('#df').addEventListener('submit',e=>{e.preventDefault();if(!store)return;const t=$('#dtitle').value.trim(),d=$('#ddate').value;
+  if(!t){$('#derr').textContent='Geef de deadline een naam.';return}if(!d){$('#derr').textContent='Kies een datum.';return}
+  $('#derr').textContent='';store.put(newId('d'),{kind:'deadline',title:t,date:d,done:false,created:Date.now()});$('#dtitle').value='';$('#ddate').value='';renderGoals();});
+$('#gdead').addEventListener('change',e=>{const id=e.target.dataset.dt;if(id&&items[id]&&store)store.put(id,{...items[id],done:e.target.checked})});
+$('#gdead').addEventListener('click',e=>{const b=e.target.closest('[data-dd]');if(b)remove([b.dataset.dd],'Deadline verwijderd')});
+$('#hf').addEventListener('submit',e=>{e.preventDefault();if(!store)return;const t=$('#htitle').value.trim();if(!t)return;
+  store.put(newId('h'),{kind:'habit',title:t,freq:Number($('#hfreq').value),log:{},created:Date.now()});$('#htitle').value='';});
+$('#hlist').addEventListener('click',e=>{
+  const d=e.target.closest('[data-hd]');if(d){remove([d.dataset.hd],'Gewoonte verwijderd');return}
+  const b=e.target.closest('[data-h]');if(!b||!store||b.disabled)return;const h=items[b.dataset.h];if(!h)return;
+  const log={...(h.log||{})};if(log[b.dataset.k])delete log[b.dataset.k];else log[b.dataset.k]=true;store.put(b.dataset.h,{...h,log});
+});
+$('#hprev').onclick=()=>{view.hw--;renderGoals()};$('#hnext').onclick=()=>{if(view.hw<0){view.hw++;renderGoals()}};
+
+/* ---------- back-up ---------- */
+const KINDS=['task','event','deadline','habit'];
+let restoreData=null;
+function bkLast(){const t=lsGet('planner-lastbackup','');$('#bklast').textContent=t?'Laatste back-up op dit toestel: '+longDate(new Date(Number(t)))+'.':'Je hebt op dit toestel nog geen back-up gemaakt.'}
+function bkJSON(){const clean={};for(const [id,o] of Object.entries(items))if(o&&KINDS.includes(o.kind))clean[id]=o;
+  return JSON.stringify({app:'mijn-planner',versie:1,gemaakt:new Date().toISOString(),items:clean},null,2)}
+function bkMsg(t,ok){const m=$('#bkmsg');m.textContent=t;m.className='err'+(ok?' ok':'')}
+function openBk(){$('#logout').hidden=!uid;$('#acct').hidden=!uid;bkMsg('');$('#bkpreview').hidden=true;$('#bkfile').value='';restoreData=null;bkLast();$('#bk').hidden=false;$('#bkscrim').hidden=false;$('#bkdl').focus()}
+function closeBk(){$('#bk').hidden=true;$('#bkscrim').hidden=true}
+$('#bkbtn').onclick=openBk;$('#bkclose').onclick=closeBk;$('#bkscrim').onclick=closeBk;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#bk').hidden)closeBk()});
+function saveFile(name,text){const b=new Blob([text],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+$('#logout').onclick=async()=>{if(!sb)return;closeBk();if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut();uid=null;store=null;items={};render();showLogin()};
+$('#bkdl').onclick=async()=>{
+  const n=Object.keys(items).length;if(!n){bkMsg('Er is nog niets om te bewaren.');return}
+  try{saveFile('planner-backup-'+iso(new Date())+'.json',bkJSON());lsSet('planner-lastbackup',String(Date.now()));bkLast();bkMsg('Back-up gedownload.',true)}
+  catch(e){bkMsg('Downloaden lukte niet. Gebruik "Kopiëren als tekst".')}
+};
+$('#bkcopy').onclick=async()=>{try{await navigator.clipboard.writeText(bkJSON());lsSet('planner-lastbackup',String(Date.now()));bkLast();bkMsg('Gekopieerd. Plak het in een notitie of in een bestand dat eindigt op .json.',true)}catch(e){bkMsg('Kopiëren lukte niet in deze weergave.')}};
+const okId=id=>/^[A-Za-z0-9_.~:@+-]{1,120}$/.test(id)&&id!=='.'&&id!=='..';
+function validItem(o){return o&&typeof o==='object'&&!Array.isArray(o)&&KINDS.includes(o.kind)&&typeof o.title==='string'&&o.title.length<=1000}
+$('#bkfile').onchange=async()=>{
+  const f=$('#bkfile').files[0];$('#bkpreview').hidden=true;restoreData=null;if(!f)return;
+  try{
+    if(f.size>5e6)throw 0;const j=JSON.parse(await f.text());const src=j&&j.items;if(!src||typeof src!=='object')throw 0;
+    const ok=Object.entries(src).filter(([id,o])=>okId(id)&&validItem(o));if(!ok.length)throw 0;
+    const c={task:0,event:0,deadline:0,habit:0};ok.forEach(([,o])=>c[o.kind]++);
+    restoreData=ok;bkMsg('');
+    const pl=(n,a,b)=>n+' '+(n===1?a:b);
+    $('#bksum').textContent=`Gevonden: ${pl(c.event,'afspraak','afspraken')}, ${pl(c.task,'taak','taken')}, ${pl(c.deadline,'deadline','deadlines')} en ${pl(c.habit,'gewoonte','gewoontes')}`+(j.gemaakt?` (back-up van ${longDate(new Date(j.gemaakt))})`:'')+'.';
+    $('#bkpreview').hidden=false;
+  }catch(e){bkMsg('Dit bestand is geen geldige back-up van je planner.')}
+};
+$('#bkrestore').onclick=async()=>{
+  if(!restoreData||!store)return;const b=$('#bkrestore');b.disabled=true;bkMsg('Bezig met terugzetten…',true);
+  try{for(const [id,o] of restoreData)await store.put(id,o);bkMsg(restoreData.length+' items teruggezet.',true);$('#bkpreview').hidden=true;restoreData=null;$('#bkfile').value=''}
+  catch(e){bkMsg('Terugzetten lukte niet helemaal. Probeer opnieuw.')}
+  b.disabled=false;
+};
+
+function render(){renderAgenda();renderTodo();renderGoals()}
+let lastDay=iso(new Date());
+const dayCheck=()=>{const k=iso(new Date());if(k!==lastDay){if(view.sel===lastDay)view.sel=k;lastDay=k;render()}};
+setInterval(()=>{dayCheck();if(view.mode!=='maand')renderAgenda()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayCheck()});
+showTab(location.hash.slice(1));resetForm();render();init();
+}
+</script>
+</body>
+</html>
